@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-tema="claro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>GSI Maps</title>
+<meta name="theme-color" content="#0e3b1e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="GSI Maps">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icones/favicon.png">
+<link rel="apple-touch-icon" href="icones/apple-touch-icon.png">
+<link rel="stylesheet" href="lib/maplibre-gl.css">
+<link rel="stylesheet" href="app.css">
+<script>try{const p=JSON.parse(localStorage.getItem("gsimaps.pref")||"{}");const m=p.modo||"auto";document.documentElement.dataset.tema=m==="auto"?(matchMedia("(prefers-color-scheme: dark)").matches?"escuro":"claro"):m;}catch(e){}</script>
+</head>
+<body>
+<div id="mapa"></div>
+
+<!-- ============ LOGIN ============ -->
+<section id="login" class="tela">
+  <div class="login-caixa">
+    <img src="icones/logo.png" alt="GSI Maps" class="login-logo">
+    <form id="form-login" autocomplete="on">
+      <label class="campo"><span>Usuário</span>
+        <input id="usuario" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="nome.sobrenome" required></label>
+      <label class="campo"><span>Senha</span>
+        <div class="senha-linha"><input id="senha" name="password" type="password" autocomplete="current-password" required>
+        <button type="button" id="ver-senha" class="olho" aria-label="Mostrar senha"><svg viewBox="0 0 24 24"><path d="M12 5C6.5 5 2.7 9.1 1.5 12c1.2 2.9 5 7 10.5 7s9.3-4.1 10.5-7C21.3 9.1 17.5 5 12 5zm0 11a4 4 0 110-8 4 4 0 010 8z"/></svg></button></div></label>
+      <label class="lembrar"><input type="checkbox" id="lembrar" checked><span>Manter conectado</span></label>
+      <p id="erro-login" class="erro" role="alert"></p>
+      <button type="submit" id="b-entrar" class="botao primario">Entrar</button>
+      <button type="button" id="b-visitante" class="botao">Entrar como visitante</button>
+    </form>
+    <details class="ajuda">
+      <summary>Primeiro acesso ou esqueceu a senha?</summary>
+      <p>A senha é a mesma do <b>GSI Earth</b>. Quem ainda não tem senha cria no GSI Earth do computador; ela passa a valer aqui na próxima atualização do GSI Maps (diária).</p>
+      <p>Esqueceu? Peça o reset a <span id="contato"></span>.</p>
+    </details>
+    <button type="button" class="link instalar-app" hidden>Instalar o app no celular</button>
+  </div>
+</section>
+
+<!-- ============ CABEÇALHO (abas) ============ -->
+<div id="ui" hidden>
+  <header id="cab">
+    <nav class="abas" role="tablist">
+      <button class="aba" data-aba="pesquisar"><svg viewBox="0 0 24 24" class="tr ic-aba"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5.5 5.5"/></svg><span>Pesquisar</span></button>
+      <button class="aba" data-aba="temas"><svg viewBox="0 0 24 24" class="tr ic-aba"><path d="M18.6 2.8a2 2 0 0 1 2.8 2.8L12.2 14.8 9.3 11.9z"/><path d="M8.2 13.2c-2.3 0-3.7 1.6-3.7 3.6 0 1.5-1.1 2.5-2.3 3 4.6 1 8.7-.5 8.7-4.1z"/></svg><span>Temas</span></button>
+      <button class="aba" data-aba="filtros"><svg viewBox="0 0 24 24" class="tr ic-aba"><path d="M3.5 4.5h17l-6.5 8v6.2l-4 2v-8.2z"/></svg><span>Filtros</span><i id="selo-filtro" class="selo-filtro" hidden></i></button>
+      <button class="aba" data-aba="rota"><svg viewBox="0 0 24 24" class="tr ic-aba"><circle cx="5.5" cy="18.5" r="2.3"/><circle cx="18.5" cy="5.5" r="2.3"/><path d="M8 18.5h7a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h7"/></svg><span>Rota</span></button>
+    </nav>
+    <button id="b-usuario" class="avatar" aria-label="Usuário"></button>
+  </header>
+  <div id="faixa" class="barra-status" role="status"><span id="faixa-txt" class="faixa-txt"></span><span id="faixa-seta" class="faixa-seta" aria-hidden="true">▾</span><span id="faixa-ctl" class="faixa-ctl" hidden></span></div>
+  <div id="faixa-lista" class="faixa-lista" hidden><div id="fx-notif"></div><div id="fx-resumo"></div><div id="fx-clima"></div></div>
+
+  <section id="painel-aba" class="painel-aba" hidden>
+    <button class="x-fechar x-aba" id="x-aba" aria-label="Fechar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>
+    <!-- Pesquisar -->
+    <div class="conteudo-aba" data-aba="pesquisar">
+      <h4 class="titulo">Pesquisar</h4>
+      <input id="busca" class="campo-txt" type="search" placeholder="Fazenda, cidade, lugar ou -21.5, -49.2" autocomplete="off" enterkeyhint="search">
+      <p class="dica">Fazendas aparecem enquanto digita. Lugares (cidades, ruas): toque em pesquisar no teclado.</p>
+      <ul id="resultados" class="resultados"></ul>
+    </div>
+    <!-- Temas -->
+    <div class="conteudo-aba" data-aba="temas">
+      <h4 class="titulo">Temas</h4>
+      <div id="lista-temas"></div>
+      <label class="deslizar"><span>Transparência</span><input id="opacidade" type="range" min="0" max="100" value="45"></label>
+    </div>
+    <!-- Filtros -->
+    <div class="conteudo-aba" data-aba="filtros">
+      <div class="linha-tit"><h4 class="titulo">Filtros</h4><span id="f-contador" class="suave"></span><button id="f-limpar" class="b-limpar" hidden>Limpar</button></div>
+      <div class="kpi-filtro">
+        <div><b id="k-n" class="valor verde">—</b><small>TALHÕES</small></div>
+        <div><b id="k-a" class="valor amarelo">—</b><small>HECTARES</small></div>
+        <div><b id="k-t" class="valor laranja">—</b><small>TCH MÉDIO</small></div>
+      </div>
+      <div id="f-grupos"></div>
+    </div>
+    <!-- Rota -->
+    <div class="conteudo-aba" data-aba="rota">
+      <h4 class="titulo">Rota</h4>
+      <p class="suave">Estrada de um ponto a outro, com alternativas.</p>
+      <div class="segmentos"><button class="segmento sel" data-n="2">A → B</button><button class="segmento" data-n="3">A → B → C</button></div>
+      <div id="r-pontos"></div>
+      <ul id="r-sugestoes" class="resultados sugestoes" hidden></ul>
+      <p class="rotulo-campo">PRIORIDADE</p>
+      <select id="r-perfil" class="campo-txt">
+        <option value="fast">Mais rápida</option><option value="curv">Menos curvas</option><option value="eco">Mais curta</option><option value="hwy">Priorizar rodovias</option>
+      </select>
+      <label class="check"><input type="checkbox" id="r-evitar"><span>Evitar cidades</span></label>
+      <label class="linha-folga" id="r-linha-folga" hidden><span>Folga da área urbana</span><input id="r-folga" type="number" min="0" max="20" step="0.5" value="1.5" inputmode="decimal"><em>km</em></label>
+      <label class="check"><input type="checkbox" id="r-pedagio"><span>Evitar pedágios</span></label>
+      <p class="rotulo-campo">ESTRADAS</p>
+      <div class="segmentos" id="r-fonte"><button class="segmento" data-fonte="offline">Estradas offline</button><button class="segmento" data-fonte="online">Estradas online</button></div>
+      <div class="r-bloq-linha"><button id="r-bloquear" class="botao bloquear"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M6 18 18 6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>Bloquear</button><label class="raio-bloq">raio <input class="i-raio" type="number" min="50" max="20000" step="50" inputmode="numeric"> m</label><span id="r-bloq-n" class="suave"></span></div>
+      <button id="r-calc" class="botao primario">➜&nbsp;&nbsp; Calcular rota</button>
+      <p id="r-aviso" class="aviso-txt" hidden></p>
+    </div>
+    <button class="puxador" id="fechar-aba" aria-label="Fechar"><i></i></button>
+  </section>
+
+  <div class="lateral">
+    <button id="b-camadas" class="redondo" aria-label="Mapa e camadas"><svg viewBox="0 0 24 24"><path d="M12 2l10 5-10 5L2 7l10-5zm-7.6 8.8L12 14.6l7.6-3.8L22 12l-10 5-10-5 2.4-1.2zm0 5L12 19.6l7.6-3.8L22 17l-10 5-10-5 2.4-1.2z"/></svg></button>
+    <button id="b-lugares" class="redondo" aria-label="Minhas medições e desenhos"><svg viewBox="0 0 24 24" class="tr"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.2" fill="currentColor"/><circle cx="4.5" cy="12" r="1.2" fill="currentColor"/><circle cx="4.5" cy="18" r="1.2" fill="currentColor"/></svg><i id="selo-lugares" class="selo-n" hidden></i></button>
+    <button id="b-modo" class="redondo" aria-label="Claro / escuro"><svg viewBox="0 0 24 24" class="tr"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg></button>
+    <button id="b-eco" class="redondo" aria-label="Modo econômico (bateria)"><svg viewBox="0 0 24 24" class="tr"><path d="M5 19c0-8 5-13 14-14-1 9-6 14-14 14z" fill="currentColor" fill-opacity=".18"/><path d="M5 19c3-4 6-7 10-9"/></svg></button>
+    <button id="b-config" class="redondo" aria-label="Configurações"><svg viewBox="0 0 24 24" class="tr"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+    <button id="b-tela" class="redondo" aria-label="Tela cheia"><svg viewBox="0 0 24 24" class="tr"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+    <button id="b-rede" class="redondo" aria-label="GSI Messenger: pessoas, chat e alertas" hidden><svg viewBox="0 0 24 24" class="tr"><circle cx="9" cy="8" r="3.2"/><path d="M3 19c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M15.5 13.7c.5-.1 1-.2 1.5-.2 2.5 0 4.5 1.8 4.5 4.5"/></svg><i id="selo-rede" class="selo-n" hidden></i></button>
+    <button id="b-centro" class="redondo" aria-label="Centralizar nas fazendas"><svg viewBox="0 0 24 24" class="tr"><path d="M19.5 12.5a7.5 7.5 0 1 1-2.2-5.8"/><path d="M19.5 4v4.5H15"/></svg></button>
+    <button id="b-norte" class="redondo" aria-label="Apontar para o norte"><svg viewBox="0 0 24 24" id="agulha"><path d="M12 2l4 10h-8l4-10z" fill="#e8452c"/><path d="M12 22l-4-10h8l-4 10z" opacity=".45"/></svg></button>
+  </div>
+
+  <button id="b-bloqueio" class="limpar bloqueio" hidden aria-label="Bloquear"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M6 18 18 6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><span>Bloquear</span></button>
+  <button id="b-limpar" class="limpar" hidden aria-label="Limpar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg><span>Limpar</span></button>
+  <button id="b-gps" class="gps" aria-label="Minha localização"><svg viewBox="0 0 24 24"><path d="M12 8a4 4 0 100 8 4 4 0 000-8zm9 3h-2.1A7 7 0 0013 5.1V3h-2v2.1A7 7 0 005.1 11H3v2h2.1a7 7 0 005.9 5.9V21h2v-2.1a7 7 0 005.9-5.9H21v-2zm-9 6a5 5 0 110-10 5 5 0 010 10z"/></svg></button>
+  <button id="b-modo-nav" class="gps modo-nav" aria-label="Modo navegação"><svg viewBox="0 0 24 24"><path d="M12 2.8 19.6 20.4 12 16.4 4.4 20.4z"/></svg></button>
+  <div id="selo-radar" class="selo-mapa" hidden></div>
+  <div id="aviso" class="aviso" hidden></div>
+
+  <!-- barra de uma ferramenta em uso (medir, desenhar, calcular, escolher ponto da rota) -->
+  <div id="barra-modo" class="barra-modo" hidden>
+    <div class="bm-info"><b id="bm-titulo"></b><span id="bm-valor"></span></div>
+    <div class="bm-botoes">
+      <button id="bm-gps" class="botao mini" title="Adicionar minha posição">📍 Aqui</button>
+      <button id="bm-desfazer" class="botao mini">Desfazer</button>
+      <button id="bm-remover" class="botao mini perigo" hidden>Remover vértice</button>
+      <button id="bm-ok" class="botao mini primario">Concluir</button>
+      <button id="bm-sair" class="botao mini">✕</button>
+    </div>
+  </div>
+
+  <!-- RODAPÉ: ferramentas, radar e clima -->
+  <footer id="rodape">
+    <div class="barra-ferr">
+      <button class="ferr-grupo" data-grupo="medir" aria-label="Medir"><svg viewBox="0 0 24 24" class="tr"><path d="M3 17 17 3l4 4L7 21z"/><path d="m7 13 2 2m1-5 2 2m1-5 2 2"/></svg><i class="seta"></i></button>
+      <button class="ferr-grupo" data-grupo="desenhar" aria-label="Desenhar"><svg viewBox="0 0 24 24" class="tr"><path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19z"/><path d="m14 7 3 3"/></svg><i class="seta"></i></button>
+      <button class="ferr-grupo" data-grupo="calcular" aria-label="Calcular"><svg viewBox="0 0 24 24" class="tr"><rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M8.5 7h7"/><path d="M8.5 11.5h.01M12 11.5h.01M15.5 11.5h.01M8.5 15h.01M12 15h.01M15.5 15h.01M8.5 18h.01M12 18h3.5"/></svg><i class="seta"></i></button>
+      <button id="b-ctrl" class="ferr-bt" aria-label="Camadas"><svg viewBox="0 0 24 24" class="tr"><path d="m12 3 9 5-9 5-9-5z" fill="#7ed321" fill-opacity=".35"/><path d="m3 12.5 9 5 9-5M3 16.5l9 5 9-5"/></svg></button>
+      <button id="b-legenda" class="ferr-bt" aria-label="Legenda"><svg viewBox="0 0 24 24" class="tr"><rect x="3.5" y="4.5" width="5" height="4" rx="1" fill="#7ed321" stroke="none"/><rect x="3.5" y="10" width="5" height="4" rx="1" fill="#f5a623" stroke="none"/><rect x="3.5" y="15.5" width="5" height="4" rx="1" fill="#e84c30" stroke="none"/><path d="M11 6.5h9.5M11 12h9.5M11 17.5h9.5"/></svg></button>
+      <button id="b-ajuda" class="ferr-bt" aria-label="Como usar esse app?"><svg viewBox="0 0 24 24" class="tr"><circle cx="12" cy="12" r="9"/><path d="M9.3 9.2a2.8 2.8 0 1 1 3.9 2.6c-.8.4-1.2 1-1.2 1.8v.6"/><circle cx="12" cy="17.2" r=".6" fill="currentColor"/></svg></button>
+    </div>
+    <div class="clima-botoes">
+      <button id="b-radar" class="b-clima"><svg viewBox="0 0 24 24" class="ic-radar"><circle cx="9" cy="8" r="3.2" fill="#f6b21a"/><path d="M9 2.2v1.4M3.2 8H4.6M4.9 3.9l1 1M13.1 3.9l-1 1" stroke="#f6b21a" stroke-width="1.5" stroke-linecap="round"/><path d="M7.5 20h10a4 4 0 0 0 .4-8 5.2 5.2 0 0 0-9.9 1.3A3.4 3.4 0 0 0 7.5 20z" fill="#e8eef4" stroke="#8a98a8" stroke-width="1.2"/></svg><span>Radar</span></button>
+      <button id="b-clima" class="b-clima"><svg viewBox="0 0 24 24" class="ic-temp"><path d="M10 4a2 2 0 0 1 4 0v9.3a4 4 0 1 1-4 0z" fill="#fff" stroke="#8a98a8" stroke-width="1.3"/><circle cx="12" cy="16.5" r="2.2" fill="#e84c30"/><path d="M12 8v8" stroke="#e84c30" stroke-width="2" stroke-linecap="round"/></svg><span id="temp">--°</span></button>
+    </div>
+  </footer>
+  <div id="lista-ferr" class="lista-ferr" hidden></div>
+</div>
+
+<!-- ============ NAVEGAÇÃO ============ -->
+<div id="nav" class="nav" hidden>
+  <div class="nav-topo">
+    <div id="nav-seta" class="nav-seta"></div>
+    <div class="nav-txt"><b id="nav-dist"></b><span id="nav-instr">Siga a rota</span></div>
+  </div>
+  <div class="velocimetro"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="50" class="vel-fundo"/><path id="vel-arco" class="vel-arco" d=""/></svg><b id="vel">0</b><small>km/h</small></div>
+  <div class="nav-base">
+    <div class="nav-resumo"><b id="nav-eta">--:--</b><span id="nav-resta"></span></div>
+    <button id="nav-voz" class="botao mini nav-voz" aria-label="Voz ligada">🔊</button>
+    <button id="nav-recentrar" class="botao mini" hidden>Recentrar</button>
+    <button id="nav-sair" class="botao mini perigo">Sair</button>
+  </div>
+</div>
+
+<!-- ============ ROTA CALCULADA (painel recolhível à esquerda) ============ -->
+<section id="rota-res" class="rota-res" hidden>
+  <div class="rr-cab">
+    <div class="rr-tit"><b>Rota</b><small id="rr-resumo"></small></div>
+    <button id="rr-recolher" class="rr-bt" aria-label="Recolher"><svg viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <button id="rr-fechar" class="rr-bt" aria-label="Fechar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>
+  </div>
+  <div id="rr-opcoes"></div>
+  <p id="rr-aviso" class="aviso-txt" hidden></p>
+  <button id="rr-mais-bt" class="rr-mais-bt"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span id="rr-mais-txt">Opções</span><b>▾</b></button>
+  <div id="rr-mais" hidden>
+  <select id="rr-perfil" class="campo-txt rr-sel" aria-label="Prioridade">
+    <option value="fast">Mais rápida</option><option value="curv">Menos curvas</option><option value="eco">Mais curta</option><option value="hwy">Priorizar rodovias</option>
+  </select>
+  <div class="rr-chips"><button id="rr-evitar" class="chip-tg">Evitar cidades</button><button id="rr-pedagio" class="chip-tg">Evitar pedágios</button></div>
+  <div class="segmentos rr-fonte" id="rr-fonte"><button class="segmento" data-fonte="offline">Estradas offline</button><button class="segmento" data-fonte="online">Estradas online</button></div>
+  <div class="rr-raio-linha">Raio do bloqueio <label class="raio-bloq">raio <input class="i-raio" type="number" min="50" max="20000" step="50" inputmode="numeric"> m</label></div>
+  </div>
+  <div id="rr-bloq" class="rr-bloq" hidden><i class="bloq-ic"></i><span id="rr-bloq-n"></span><button id="rr-bloq-limpar">ver / remover</button></div>
+  <button id="rr-navegar" class="botao primario">➜&nbsp; Iniciar navegação</button>
+  <div class="rr-acoes">
+    <button id="rr-compartilhar" class="rr-ic" title="Compartilhar ou abrir no Google Maps"><svg viewBox="0 0 24 24"><path d="M18 16a3 3 0 00-2.2 1l-7-4.1a3 3 0 000-1.8l7-4.1A3 3 0 1015 5a3 3 0 00.1.9l-7 4.1a3 3 0 100 4l7 4.1A3 3 0 1018 16z"/></svg><span>Compartilhar</span></button>
+    <button id="rr-editar" class="rr-ic" title="Mudar os pontos, opções e bloqueios"><svg viewBox="0 0 24 24"><path d="M4 17.2V20h2.8l8.3-8.3-2.8-2.8zm14.7-7.6a1 1 0 000-1.4L16.8 6.3a1 1 0 00-1.4 0l-1.5 1.5 2.8 2.8z"/></svg><span>Editar rota</span></button>
+    <button id="rr-limpar" class="rr-ic" title="Limpar a rota"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><span>Limpar</span></button>
+  </div>
+</section>
+<button id="rr-pilula" class="rr-pilula" hidden aria-label="Mostrar a rota"><svg viewBox="0 0 24 24"><path d="M21.7 11.3l-9-9a1 1 0 00-1.4 0l-9 9a1 1 0 000 1.4l9 9a1 1 0 001.4 0l9-9a1 1 0 000-1.4zM14 14.5V12h-4v3H8v-4a1 1 0 011-1h5V7.5l3.5 3.5-3.5 3.5z"/></svg><span id="rr-pilula-txt">Rota</span><b>›</b></button>
+
+<!-- ============ PAINÉIS (bottom sheets) ============ -->
+<div id="veu" hidden></div>
+
+<section id="p-talhao" class="painel" hidden>
+  <div class="alca"></div>
+  <div class="talhao-cab">
+    <div class="talhao-titulo">
+      <span id="t-aqui" class="selo-aqui" hidden>Você está aqui</span>
+      <h2 id="t-titulo"></h2>
+      <p id="t-sub"></p>
+    </div>
+    <button class="fechar" data-fecha aria-label="Fechar"><svg viewBox="0 0 24 24"><path d="M6.4 5L12 10.6 17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6l5.6-5.6L5 6.4z"/></svg></button>
+  </div>
+  <div id="t-chips" class="chips"></div>
+  <div class="acoes">
+    <button id="t-rota" class="botao acao"><svg viewBox="0 0 24 24"><path d="M21.7 11.3l-9-9a1 1 0 00-1.4 0l-9 9a1 1 0 000 1.4l9 9a1 1 0 001.4 0l9-9a1 1 0 000-1.4zM14 14.5V12h-4v3H8v-4a1 1 0 011-1h5V7.5l3.5 3.5-3.5 3.5z"/></svg>Como chegar</button>
+    <button id="t-compartilhar" class="botao acao"><svg viewBox="0 0 24 24"><path d="M18 16a3 3 0 00-2.2 1l-7-4.1a3 3 0 000-1.8l7-4.1A3 3 0 1015 5a3 3 0 00.1.9l-7 4.1a3 3 0 100 4l7 4.1A3 3 0 1018 16z"/></svg>Compartilhar</button>
+    <button id="t-atributos" class="botao acao"><svg viewBox="0 0 24 24"><path d="M4 5h16v2H4zm0 6h16v2H4zm0 6h10v2H4z"/></svg>Atributos</button>
+  </div>
+</section>
+
+<section id="p-atributos" class="painel cheio" hidden>
+  <div class="atr-cab">
+    <button class="voltar" data-fecha aria-label="Voltar"><svg viewBox="0 0 24 24"><path d="M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z"/></svg></button>
+    <div class="atr-tit"><h2 id="a-titulo"></h2><p id="a-sub"></p></div>
+    <button id="a-ant" class="seta-nav" aria-label="Talhão anterior">‹</button>
+    <button id="a-prox" class="seta-nav" aria-label="Próximo talhão">›</button>
+  </div>
+  <div id="a-lista" class="lista-kmz"></div>
+  <div id="a-hist" class="historico"></div>
+</section>
+
+<section id="p-camadas" class="painel" hidden>
+  <div class="alca"></div>
+  <h4 class="titulo">Mapa</h4>
+  <p class="rotulo-campo">TEMAS PADRÕES</p>
+  <div class="temas-mapa">
+    <button type="button" class="botao tema-mapa" data-tema-mapa="online"><b>🛰️ Online</b><small>satélite, estradas e rótulos online</small></button>
+    <button type="button" class="botao tema-mapa" data-tema-mapa="offline"><b>🗺️ Offline</b><small>fundo claro, estradas e rótulos offline</small></button>
+  </div>
+  <button type="button" id="cg-on" class="cam-grupo"><span>ONLINE <small class="suave">(precisa de internet)</small></span><em class="seta-grupo">▸</em></button>
+  <div id="cam-on" class="cam-lista" hidden></div>
+  <button type="button" id="cg-off" class="cam-grupo"><span>OFFLINE <small class="suave">(no aparelho, sem internet)</small></span><em class="seta-grupo">▸</em></button>
+  <div id="cg-off-corpo" hidden>
+    <label class="linha-sel"><span>Sem fundo</span><select id="c-fundo" class="campo-txt"><option value="claro">Claro</option><option value="escuro">Escuro</option></select></label>
+    <div id="cam-off" class="cam-lista"></div>
+  </div>
+  <p class="dica">Estradas e rótulos: online ou offline, um de cada vez. A barra ajusta a opacidade de cada camada.</p>
+  <p class="creditos">Satélite: Esri, Maxar, Earthstar Geographics e comunidade de usuários GIS · Imagens por ano: Esri World Imagery Wayback · Estradas e rótulos online: Esri, HERE, Garmin, © OpenStreetMap · Radares: © OpenStreetMap</p>
+</section>
+
+<section id="p-clima" class="painel" hidden>
+  <div class="alca"></div>
+  <div id="clima-conteudo"></div>
+</section>
+
+<section id="p-calc" class="painel" hidden>
+  <div class="alca"></div>
+  <div id="calc-conteudo"></div>
+</section>
+
+<section id="p-ctrl" class="painel" hidden>
+  <div class="alca"></div>
+  <h4 class="titulo">Camadas</h4>
+  <div class="segmentos" id="ctrl-abas"><button class="segmento sel" data-aba="imp">Importações</button><button class="segmento" data-aba="ordem">Organizar</button></div>
+  <div id="ctrl-imp"><div id="c-importados"></div></div>
+  <div id="ctrl-ordem" hidden>
+    <p class="dica">Quem fica por cima no mapa. Segure e arraste para mudar a ordem: o primeiro cobre os de baixo. O satélite fica sempre no fundo.</p>
+    <div id="c-ordem" class="ordem-lista"></div>
+    <button id="c-ordem-padrao" class="link-mini">Voltar ao padrão</button>
+  </div>
+</section>
+
+<section id="p-legenda" class="painel" hidden>
+  <div class="alca"></div>
+  <h4 class="titulo" id="leg-titulo">Legenda</h4>
+  <ul id="legenda" class="legenda"></ul>
+</section>
+
+
+<aside id="p-rede" class="gaveta-rede" hidden>
+  <button id="rede-recolher" class="rede-aba-lado" aria-label="Recolher"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><i id="rede-ponto" class="ponto-novo" hidden></i></button>
+  <div class="rede-topo"><b>GSI Messenger</b><button id="rede-x" class="x-menu" aria-label="Fechar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></div>
+  <div class="abas-cfg" id="rede-abas"><button class="aba-cfg" data-aba="online">Online</button><button class="aba-cfg" data-aba="chat">Chat<i id="rede-n-chat" class="selo-n" hidden></i></button><button class="aba-cfg" data-aba="alertas">Alertas<i id="rede-n-alertas" class="selo-n" hidden></i></button><button class="aba-cfg" data-aba="inbox" hidden>Inbox<i id="rede-n-inbox" class="selo-n" hidden></i></button></div>
+  <div id="rede-corpo"></div>
+  <div id="rede-pe" hidden></div>
+</aside>
+
+<section id="p-alerta" class="painel" hidden>
+  <div class="alca"></div>
+  <div id="alerta-conteudo"></div>
+</section>
+
+<section id="p-ponto" class="painel" hidden>
+  <div class="alca"></div>
+  <div id="ponto-conteudo"></div>
+</section>
+
+<section id="p-lista" class="painel" hidden>
+  <div class="alca"></div>
+  <div id="lista-conteudo"></div>
+</section>
+
+<section id="p-usuario" class="painel" hidden>
+  <div class="alca"></div>
+  <div class="usuario-cab"><div class="avatar grande" id="u-avatar"></div><div><b id="u-nome"></b><p id="u-tier"></p><button id="u-nome-alterar" class="link-mini" hidden>alterar nome</button></div></div>
+  <p class="rotulo-campo">APARÊNCIA</p>
+  <div class="segmentos" id="u-modo"><button class="segmento" data-modo="auto">Automático</button><button class="segmento" data-modo="claro">Claro</button><button class="segmento" data-modo="escuro">Escuro</button></div>
+  <button id="u-instalar" class="botao instalar-app" hidden>Instalar o app no celular</button>
+  <div class="u-acoes">
+    <button id="u-atualizar" class="botao u-acao"><svg viewBox="0 0 24 24" class="tr"><path d="M19.5 12.5a7.5 7.5 0 1 1-2.2-5.8"/><path d="M19.5 4v4.5H15"/></svg><span>Atualizar dados</span></button>
+    <button id="u-sair" class="botao u-acao"><svg viewBox="0 0 24 24" class="tr"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M10 8l-4 4 4 4"/><path d="M6 12h10"/></svg><span id="u-sair-txt">Desconectar</span></button>
+    <button id="u-fechar" class="botao u-acao u-desligar"><svg viewBox="0 0 24 24" class="tr"><path d="M12 3v8"/><path d="M7.1 6.3a7.5 7.5 0 1 0 9.8 0"/></svg><span>Fechar app</span></button>
+  </div>
+  <p id="u-versao" class="rodape-txt"></p>
+  <p class="rodape-txt">Imagens © Esri, Maxar, Earthstar Geographics · Rotas © OpenStreetMap/OSRM · Clima Open-Meteo · Radar RainViewer</p>
+</section>
+
+<section id="p-config" class="painel" hidden>
+  <div class="alca"></div>
+  <h4 class="titulo">Configurações</h4>
+  <div class="abas-cfg">
+    <button class="aba-cfg sel" data-cfg="tela">Tela</button><button class="aba-cfg" data-cfg="mapa">Mapa</button><button class="aba-cfg" data-cfg="rota">Rota</button><button class="aba-cfg" data-cfg="bateria">Bateria</button><button class="aba-cfg" data-cfg="tutorial">Tutorial</button>
+  </div>
+  <div class="cfg" data-cfg="tela">
+    <p class="rotulo-campo">TAMANHO DA INTERFACE (botões, painéis, textos)</p>
+    <div class="segmentos" id="cfg-escala" data-padrao="0.85"><button class="segmento" data-v="0.85">Pequena</button><button class="segmento" data-v="1">Normal</button><button class="segmento" data-v="1.15">Grande</button><button class="segmento" data-v="1.3">Maior</button></div>
+    <p class="dica">Padrão: Pequena (cabe em qualquer celular). O tamanho já se ajusta à tela; aqui você aumenta a partir disso.</p>
+    <p class="rotulo-campo">TEXTO DOS RÓTULOS NO MAPA</p>
+    <div class="segmentos" id="cfg-texto" data-padrao="1"><button class="segmento" data-v="0.85">Pequeno</button><button class="segmento" data-v="1">Normal</button><button class="segmento" data-v="1.2">Grande</button><button class="segmento" data-v="1.4">Maior</button></div>
+    <p class="rotulo-campo">APARÊNCIA</p>
+    <div class="segmentos" id="cfg-modo" data-padrao="auto"><button class="segmento" data-v="auto">Automático</button><button class="segmento" data-v="claro">Claro</button><button class="segmento" data-v="escuro">Escuro</button></div>
+    <label class="alternar"><span>Clima na faixa de status</span><input type="checkbox" id="cfg-clima"><i></i></label>
+  </div>
+  <div class="cfg" data-cfg="mapa" hidden>
+    <label class="alternar"><span>Talhões</span><input type="checkbox" data-camada="talhoes" checked><i></i></label>
+    <label class="alternar"><span>Códigos (regiões, fazendas, talhões)</span><input type="checkbox" data-camada="rotulos" checked><i></i></label>
+    <label class="alternar"><span>Rótulos offline (cidades)</span><input type="checkbox" data-camada="cidades" checked><i></i></label>
+    <label class="alternar"><span>Malhadores</span><input type="checkbox" data-camada="malhadores" checked><i></i></label>
+    <label class="alternar"><span>Marcos de KM</span><input type="checkbox" data-camada="km" checked><i></i></label>
+    <label class="alternar"><span>Radares</span><input type="checkbox" data-camada="radares" checked><i></i></label>
+    <label class="alternar"><span>Minhas medições</span><input type="checkbox" data-camada="medicoes" checked><i></i></label>
+    <label class="alternar"><span>Meus desenhos</span><input type="checkbox" data-camada="desenhos" checked><i></i></label>
+    <div class="cfg-bts"><button class="botao" id="cfg-fundo">Mapa, satélite e opacidade…</button><button class="botao" id="cfg-camadas">Importações e ordem…</button></div>
+  </div>
+  <div class="cfg" data-cfg="rota" hidden>
+    <p class="rotulo-campo">PRIORIDADE PADRÃO</p>
+    <select id="cfg-perfil" class="campo-txt"><option value="fast">Mais rápida</option><option value="curv">Menos curvas</option><option value="eco">Mais curta</option><option value="hwy">Priorizar rodovias</option></select>
+    <label class="check"><input type="checkbox" id="cfg-evitar"><span>Evitar cidades</span></label>
+    <label class="alternar"><span>Voz na navegação</span><input type="checkbox" id="cfg-navvoz"><i></i></label>
+    <label class="linha-folga"><span>Folga da área urbana</span><input id="cfg-folga" type="number" min="0" max="20" step="0.5" inputmode="decimal"><em>km</em></label>
+    <label class="check"><input type="checkbox" id="cfg-pedagio"><span>Evitar pedágios</span></label>
+    <label class="linha-folga"><span>Raio do bloqueio</span><input class="i-raio" type="number" min="50" max="20000" step="50" inputmode="numeric"><em>m</em></label>
+    <p class="rotulo-campo">ESTRADAS</p>
+    <div class="segmentos" id="cfg-fonte" data-padrao="offline"><button class="segmento" data-v="offline">Offline</button><button class="segmento" data-v="online">Online</button></div>
+  </div>
+  <div class="cfg" data-cfg="bateria" hidden>
+    <label class="alternar"><span>Modo econômico</span><input type="checkbox" id="cfg-eco"><i></i></label>
+    <p class="dica">Desliga satélite, estradas online e animações, deixa o GPS mais leve e mostra menos rótulos. É o mesmo botão da folhinha, na lateral.</p>
+  </div>
+  <div class="cfg" data-cfg="tutorial" hidden>
+    <label class="alternar"><span>Voz no tutorial</span><input type="checkbox" id="cfg-voz"><i></i></label>
+    <p class="rotulo-campo">VELOCIDADE (voz e tutorial)</p>
+    <div class="segmentos" id="cfg-vel" data-padrao="1"><button class="segmento" data-v="1">1.0x</button><button class="segmento" data-v="1.5">1.5x</button></div>
+    <p class="rotulo-campo">SEM VOZ: AVANÇAR SOZINHO APÓS</p>
+    <div class="segmentos" id="cfg-auto" data-padrao="10"><button class="segmento" data-v="5">5 s</button><button class="segmento" data-v="10">10 s</button><button class="segmento" data-v="20">20 s</button><button class="segmento" data-v="0">Não (eu avanço)</button></div>
+    <div class="cfg-bts"><button class="botao primario" id="cfg-tour-abrir">Abrir o tutorial</button></div>
+    <p class="dica">Resumido, funções básicas, funções avançadas ou completo.</p>
+  </div>
+</section>
+
+<div id="dica-ios" class="dica-ios" hidden>
+  <p>Para instalar: toque em <b>Compartilhar</b> <svg viewBox="0 0 24 24"><path d="M12 2l4 4-1.4 1.4L13 5.8V15h-2V5.8L9.4 7.4 8 6l4-4zM5 10h3v2H6v8h12v-8h-2v-2h3a1 1 0 011 1v10a1 1 0 01-1 1H5a1 1 0 01-1-1V11a1 1 0 011-1z"/></svg> e depois em <b>Adicionar à Tela de Início</b>.</p>
+  <button class="botao primario" id="dica-ok">Entendi</button>
+</div>
+
+<div id="carregando" class="carregando" hidden><div class="giro"></div><span id="carregando-txt">Carregando…</span></div>
+
+<script src="lib/maplibre-gl.js"></script>
+<script src="js/nucleo.js"></script>
+<script src="js/mapa.js"></script>
+<script src="js/paineis.js"></script>
+<script src="js/grafo.js"></script>
+<script src="js/rotas.js"></script>
+<script src="js/navegacao.js"></script>
+<script src="js/medidas.js"></script>
+<script src="js/ferramentas.js"></script>
+<script src="js/importar.js"></script>
+<script src="js/extras.js"></script>
+<script src="js/faixa.js"></script>
+<script src="js/tour.js"></script>
+<script src="js/rede.js"></script>
+<script src="js/inicio.js"></script>
+</body>
+</html>
